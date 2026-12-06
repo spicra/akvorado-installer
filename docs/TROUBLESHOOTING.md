@@ -114,7 +114,26 @@ GROUP BY SamplingRate"
 
 Старые записи с неверным коэффициентом исправить нельзя, их можно только удалить: [DATA.md](DATA.md).
 
-## 7. Если ничего не помогло
+## 7. Не видны SrcAS и DstAS (и страны)
+
+Номер AS Akvorado берёт из потока, из BMP-маршрутов или из баз GeoIP. MikroTik и многие другие роутеры AS в потоке не передают, поэтому нужны базы GeoIP.
+
+```bash
+cd /opt/akvorado/docker
+G="sudo docker compose -p docker -f docker-compose.yml -f docker-compose-ipinfo.yml"
+$G ps geoip
+$G logs --tail=20 geoip
+```
+
+| Что видно | Причина и действие |
+|---|---|
+| сервис `geoip` не найден или не запущен | `$G up -d --wait geoip`, затем `sudo docker compose -p docker restart akvorado-outlet` |
+| в логе `Failed to download ... (HTTP error ...)` | нет доступа к `ipinfo.io` или проблема с токеном; следующая попытка сама только через 48 часов, ускорить: `$G restart geoip` |
+| база скачана, а AS всё равно пусты | перезапустите `akvorado-outlet`; AS не определяется для частных адресов |
+
+Новые записи получают AS после перезапуска outlet, старые остаются без AS.
+
+## 8. Если ничего не помогло
 
 Откройте issue и приложите (с закрытыми community, паролями и публичными адресами):
 - вывод шага 2 целиком;
