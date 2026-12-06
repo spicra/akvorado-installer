@@ -512,6 +512,26 @@ docker compose -f "$COMPOSE_BASENAME" run --rm --no-deps akvorado-orchestrator \
 info "Запуск Akvorado и ожидание healthchecks (до 10 минут)"
 docker compose -f "$COMPOSE_BASENAME" up -d --wait --wait-timeout 600
 
+# ---------- GeoIP (IPinfo): страны и номера AS ----------
+# Сервис geoip описан в docker-compose-ipinfo.yml; в основной compose-файл он не входит.
+info "Подключение GeoIP (базы IPinfo: страны и AS)"
+GEOIP_STATUS="не подключён"
+GEOIP_FILE="docker-compose-ipinfo.yml"
+if [[ -f "$GEOIP_FILE" ]]; then
+  GEOIP_COMPOSE=(docker compose -p "$(basename "$COMPOSE_DIR")" -f "$COMPOSE_BASENAME" -f "$GEOIP_FILE")
+  if "${GEOIP_COMPOSE[@]}" up -d --wait --wait-timeout 180 geoip; then
+    GEOIP_STATUS="подключён (IPinfo, обновление раз в 48 часов)"
+  else
+    warn "Базы GeoIP ещё не скачались. Продолжаю: проверь позже командой 'docker compose logs geoip'."
+    GEOIP_STATUS="запущен, базы ещё скачиваются"
+  fi
+  # Outlet читает базы при старте.
+  "${GEOIP_COMPOSE[@]}" restart akvorado-outlet ||
+    warn "Не удалось перезапустить akvorado-outlet; выполни это вручную после загрузки баз."
+else
+  warn "Не найден $GEOIP_FILE: GeoIP не подключён."
+fi
+
 info "Итоговый статус контейнеров"
 docker compose -f "$COMPOSE_BASENAME" ps
 
@@ -527,6 +547,7 @@ echo "Flow listener:   ${FLOW_KIND} UDP ${BIND_IP}:${FLOW_PORT}"
 echo "Exporter:        ${EXPORTER_IP:-не ограничен}"
 echo "SNMP:            $([[ -n "${SNMP_COMMUNITY:-}" ]] && echo "SNMPv2c настроен" || echo "отключён")"
 echo "Sampling:        ${SAMPLING_MODE} = ${SAMPLING_RATE}"
+echo "GeoIP:           ${GEOIP_STATUS}"
 echo "ClickHouse:      ${CLICKHOUSE_IMAGE}"
 echo "Raw retention:   ${FLOW_RETENTION_DAYS} дней"
 echo "Aggregates:      1m/5m/1h — 90 дней"
